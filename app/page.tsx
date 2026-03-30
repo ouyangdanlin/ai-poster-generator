@@ -1,65 +1,208 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useRef, useState } from "react";
+import { toPng } from "html-to-image";
+
+type PosterResponse = {
+  headline: string;
+  subheadline: string;
+  points: string[];
+  cta: string;
+  imageUrl: string;
+  imagePrompt: string;
+};
+
+const defaultPoster: PosterResponse = {
+  headline: "Create Stunning Posters",
+  subheadline: "Generate English poster copy and AI visuals from one simple prompt.",
+  points: ["Bilingual user input", "English output copy", "AI visual generated"],
+  cta: "Generate Now",
+  imageUrl: "",
+  imagePrompt: "",
+};
+
+export default function HomePage() {
+  const [topic, setTopic] = useState("Generate posters for a spring fashion promotion");
+  const [audience, setAudience] = useState("Young adults in urban areas");
+  const [tone, setTone] = useState("Bold and modern");
+  const [keyMessage, setKeyMessage] = useState(
+    "Limited-time discounts, new arrivals, youthful and fashionable style"
+  );
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [poster, setPoster] = useState<PosterResponse>(defaultPoster);
+
+  const posterRef = useRef<HTMLDivElement | null>(null);
+
+  const generatePoster = async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const res = await fetch("/api/generate-poster", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          topic,
+          audience,
+          tone,
+          keyMessage,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Something went wrong.");
+      }
+
+      setPoster(data);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unknown error.";
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const downloadCompositePoster = async () => {
+    if (!posterRef.current) return;
+
+    try {
+      const dataUrl = await toPng(posterRef.current, {
+        cacheBust: true,
+        pixelRatio: 2,
+      });
+
+      const link = document.createElement("a");
+      link.href = dataUrl;
+      link.download = "generated-poster-with-text.png";
+      link.click();
+    } catch (err) {
+      console.error("Failed to download poster:", err);
+      setError("Failed to download poster image.");
+    }
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="container">
+      <h1 className="title">AI Poster Generator</h1>
+      <p className="subtitle">
+        Enter Chinese or English ideas. The app returns English poster copy and an AI poster image.
+      </p>
+
+      <div className="grid">
+        <section className="card settings-panel">
+          <h2 className="section-title">Poster Settings</h2>
+
+          <label className="label">Poster Topic</label>
+          <input
+            className="input"
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            placeholder="Example: A luxury skincare campaign"
+          />
+
+          <label className="label">Target Audience</label>
+          <input
+            className="input"
+            value={audience}
+            onChange={(e) => setAudience(e.target.value)}
+            placeholder="Describe your target audience"
+          />
+
+          <label className="label">Tone</label>
+          <select
+            className="select"
+            value={tone}
+            onChange={(e) => setTone(e.target.value)}
+          >
+            <option>Bold and modern</option>
+            <option>Elegant and premium</option>
+            <option>Friendly and playful</option>
+            <option>Minimal and clean</option>
+            <option>Luxury and cinematic</option>
+          </select>
+
+          <label className="label">Key Message</label>
+          <textarea
+            className="textarea"
+            value={keyMessage}
+            onChange={(e) => setKeyMessage(e.target.value)}
+            placeholder="You can type in Chinese or English"
+          />
+
+          <button className="button" onClick={generatePoster} disabled={loading}>
+            {loading ? "Generating..." : "Generate Poster"}
+          </button>
+
+          <p className="helper">
+            The interface stays in English. Your input can be Chinese or English, but the generated poster copy is forced to English.
           </p>
+
+          {error && <p className="error">{error}</p>}
+        </section>
+
+        <div className="stack">
+          <div className="preview-grid single-preview-grid">
+            <section className="card image-panel poster-composite-panel">
+              <h2 className="section-title section-title-gradient">
+                <span className="badge-icon"></span>
+                <span>Generated Poster</span>
+              </h2>
+
+              <div className="poster-block">
+                <div className="poster-composite-frame" ref={posterRef}>
+                  {poster.imageUrl ? (
+                    <>
+                      <img
+                        className="poster-image"
+                        src={poster.imageUrl}
+                        alt="AI generated poster visual"
+                      />
+
+                      <div className="poster-overlay">
+                        <div className="poster-overlay-content">
+                          <h2 className="poster-overlay-headline">
+                            {poster.headline}
+                          </h2>
+                          <p className="poster-overlay-subheadline">
+                            {poster.subheadline}
+                          </p>
+
+                          <ul className="poster-overlay-list">
+                            {poster.points.map((point, index) => (
+                              <li key={index}>{point}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="image-placeholder">
+                      Your AI poster image with overlaid text will appear here after generation.
+                    </div>
+                  )}
+                </div>
+
+                {poster.imageUrl && (
+                  <div className="image-actions">
+                    <button
+                      type="button"
+                      className="button secondary-button"
+                      onClick={downloadCompositePoster}
+                    >
+                      Download Poster Image
+                    </button>
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
